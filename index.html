@@ -1,0 +1,1394 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ResearchAI — Paper Summarizer & Rewriter</title>
+
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <style>
+      /* =========================================================
+   DESIGN SYSTEM — Dark editorial + amber accent
+   ========================================================= */
+      @import url("https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap");
+
+      :root {
+        --bg: #0d0d0f;
+        --surface: #141417;
+        --panel: #1a1a1f;
+        --border: #2a2a32;
+        --amber: #f5a623;
+        --amber-dim: #c4841a;
+        --green: #3ecf8e;
+        --red: #ff5c5c;
+        --text: #e8e8ec;
+        --muted: #7a7a8c;
+        --radius: 10px;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: "Outfit", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* ---- HEADER ---- */
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 32px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        position: sticky;
+        top: 0;
+        z-index: 99;
+      }
+      header .logo {
+        font-family: "DM Serif Display", serif;
+        font-size: 1.5rem;
+        color: var(--amber);
+        letter-spacing: -0.5px;
+      }
+      header .logo span {
+        color: var(--text);
+      }
+
+      .dark-toggle {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 6px 14px;
+        font-size: 0.8rem;
+        color: var(--muted);
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .dark-toggle:hover {
+        color: var(--amber);
+        border-color: var(--amber);
+      }
+
+      /* ---- WARNING BANNER ---- */
+      .warn-banner {
+        background: #2a1a00;
+        border-bottom: 1px solid #5a3a00;
+        padding: 8px 32px;
+        font-size: 0.78rem;
+        color: #f5a623cc;
+        text-align: center;
+      }
+
+      /* ---- LAYOUT ---- */
+      .workspace {
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        gap: 0;
+        flex: 1;
+        min-height: 0;
+      }
+
+      /* ---- LEFT PANEL ---- */
+      .left-panel {
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        padding: 24px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        overflow-y: auto;
+        height: calc(100vh - 90px);
+        position: sticky;
+        top: 57px;
+      }
+
+      .section-label {
+        font-size: 0.68rem;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+
+      /* Drop Zone */
+      .drop-zone {
+        border: 2px dashed var(--border);
+        border-radius: var(--radius);
+        padding: 28px 16px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.25s;
+        background: var(--panel);
+      }
+      .drop-zone:hover,
+      .drop-zone.drag-over {
+        border-color: var(--amber);
+        background: #1f1a0e;
+      }
+      .drop-zone .icon {
+        font-size: 2.2rem;
+        margin-bottom: 10px;
+      }
+      .drop-zone p {
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      .drop-zone p strong {
+        color: var(--text);
+      }
+      #fileInput {
+        display: none;
+      }
+      #fileName {
+        font-family: "DM Mono", monospace;
+        font-size: 0.75rem;
+        color: var(--green);
+        margin-top: 8px;
+        word-break: break-all;
+      }
+
+      /* API Key */
+      .input-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .input-group label {
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .input-group input,
+      .input-group select {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 10px 12px;
+        color: var(--text);
+        font-family: "DM Mono", monospace;
+        font-size: 0.82rem;
+        transition: border 0.2s;
+        width: 100%;
+      }
+      .input-group input:focus,
+      .input-group select:focus {
+        outline: none;
+        border-color: var(--amber);
+      }
+
+      /* Buttons */
+      .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: none;
+        border-radius: var(--radius);
+        padding: 11px 16px;
+        font-family: "Outfit", sans-serif;
+        font-size: 0.88rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        width: 100%;
+      }
+      .btn-primary {
+        background: var(--amber);
+        color: #0d0d0f;
+      }
+      .btn-primary:hover {
+        background: #e09410;
+      }
+      .btn-secondary {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .btn-secondary:hover {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .btn-row {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      /* Search */
+      .search-wrap {
+        position: relative;
+      }
+      .search-wrap input {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 9px 12px 9px 36px;
+        color: var(--text);
+        font-size: 0.85rem;
+        width: 100%;
+        transition: border 0.2s;
+      }
+      .search-wrap input:focus {
+        outline: none;
+        border-color: var(--amber);
+      }
+      .search-wrap .search-icon {
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      #searchCount {
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      /* ---- RIGHT PANEL ---- */
+      .right-panel {
+        padding: 28px 32px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      /* Progress */
+      .progress-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 18px 20px;
+        display: none;
+      }
+      .progress-box.active {
+        display: block;
+      }
+      .progress-label {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin-bottom: 10px;
+      }
+      .progress-bar-wrap {
+        background: var(--panel);
+        border-radius: 99px;
+        height: 6px;
+        overflow: hidden;
+      }
+      .progress-bar {
+        height: 100%;
+        background: var(--amber);
+        border-radius: 99px;
+        width: 0%;
+        transition: width 0.4s ease;
+      }
+
+      /* Tab system */
+      .tabs {
+        display: flex;
+        gap: 4px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 4px;
+      }
+      .tab {
+        flex: 1;
+        padding: 9px 12px;
+        border-radius: 7px;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-family: "Outfit", sans-serif;
+        font-size: 0.83rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: center;
+      }
+      .tab.active {
+        background: var(--amber);
+        color: #0d0d0f;
+      }
+
+      /* Cards */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+        background: var(--panel);
+      }
+      .card-header h3 {
+        font-family: "DM Serif Display", serif;
+        font-size: 1rem;
+        font-weight: 400;
+      }
+      .card-badge {
+        font-size: 0.68rem;
+        padding: 3px 9px;
+        border-radius: 99px;
+        background: #f5a62322;
+        color: var(--amber);
+        border: 1px solid #f5a62344;
+      }
+      .card-body {
+        padding: 18px;
+      }
+      .card-body textarea {
+        width: 100%;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        color: var(--text);
+        font-family: "Outfit", sans-serif;
+        font-size: 0.87rem;
+        line-height: 1.7;
+        padding: 14px;
+        resize: vertical;
+        min-height: 120px;
+        transition: border 0.2s;
+      }
+      .card-body textarea:focus {
+        outline: none;
+        border-color: var(--amber);
+      }
+      .card-footer {
+        display: flex;
+        gap: 8px;
+        padding: 12px 18px;
+        border-top: 1px solid var(--border);
+        background: var(--panel);
+      }
+
+      /* Copy / download buttons */
+      .btn-tiny {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 5px 12px;
+        font-size: 0.75rem;
+        color: var(--muted);
+        cursor: pointer;
+        transition: all 0.15s;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .btn-tiny:hover {
+        border-color: var(--amber);
+        color: var(--amber);
+      }
+
+      /* Chat */
+      .chat-container {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .chat-messages {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 200px;
+        max-height: 360px;
+        overflow-y: auto;
+        padding: 14px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .chat-msg {
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 0.87rem;
+        line-height: 1.65;
+        max-width: 90%;
+      }
+      .chat-msg.user {
+        background: #f5a62318;
+        border: 1px solid #f5a62333;
+        align-self: flex-end;
+        color: #f5c870;
+      }
+      .chat-msg.ai {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        align-self: flex-start;
+      }
+      .chat-input-row {
+        display: flex;
+        gap: 8px;
+      }
+      .chat-input-row input {
+        flex: 1;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 10px 14px;
+        color: var(--text);
+        font-family: "Outfit", sans-serif;
+        font-size: 0.87rem;
+        transition: border 0.2s;
+      }
+      .chat-input-row input:focus {
+        outline: none;
+        border-color: var(--amber);
+      }
+      .chat-input-row button {
+        background: var(--amber);
+        border: none;
+        border-radius: var(--radius);
+        padding: 10px 18px;
+        color: #0d0d0f;
+        font-weight: 600;
+        font-size: 0.85rem;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .chat-input-row button:hover {
+        background: #e09410;
+      }
+
+      /* Sections grid */
+      .sections-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      /* Toast */
+      .toast {
+        position: fixed;
+        bottom: 28px;
+        right: 28px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 12px 20px;
+        font-size: 0.85rem;
+        z-index: 999;
+        opacity: 0;
+        transform: translateY(12px);
+        transition: all 0.3s;
+        pointer-events: none;
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      .toast.success {
+        border-color: var(--green);
+        color: var(--green);
+      }
+      .toast.error {
+        border-color: var(--red);
+        color: var(--red);
+      }
+
+      /* Empty state */
+      .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--muted);
+      }
+      .empty-state .big-icon {
+        font-size: 3.5rem;
+        margin-bottom: 16px;
+      }
+      .empty-state p {
+        font-size: 0.9rem;
+        line-height: 1.6;
+      }
+
+      /* Highlight */
+      mark {
+        background: #f5a62355;
+        color: var(--amber);
+        border-radius: 3px;
+        padding: 0 2px;
+      }
+
+      /* Light mode */
+      body.light {
+        --bg: #f4f4f0;
+        --surface: #ffffff;
+        --panel: #f0efe9;
+        --border: #ddddd5;
+        --text: #1a1a1f;
+        --muted: #777770;
+      }
+
+      /* Scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 99px;
+      }
+
+      /* Responsive */
+      @media (max-width: 860px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+        .left-panel {
+          position: relative;
+          height: auto;
+          top: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- HEADER -->
+    <header>
+      <div class="logo">Research<span>AI</span></div>
+      <button class="dark-toggle" onclick="toggleTheme()">☀ Light Mode</button>
+    </header>
+
+    <!-- WARNING BANNER -->
+    <div class="warn-banner">
+      ⚠️ <strong>Security Notice:</strong> API key is used directly in the
+      browser. Do NOT use this in production. Keep your key private.
+    </div>
+
+    <!-- WORKSPACE -->
+    <div class="workspace">
+      <!-- =================== LEFT PANEL =================== -->
+      <div class="left-panel">
+        <!-- Upload -->
+        <div>
+          <div class="section-label">📄 Upload Paper</div>
+          <div
+            class="drop-zone"
+            id="dropZone"
+            onclick="document.getElementById('fileInput').click()"
+          >
+            <div class="icon">📑</div>
+            <p><strong>Click or drag & drop</strong></p>
+            <p>PDF files only</p>
+          </div>
+          <input type="file" id="fileInput" accept=".pdf" />
+          <div id="fileName"></div>
+        </div>
+
+        <!-- API Key -->
+        <div class="input-group">
+          <div class="section-label">🔑 Groq API Key</div>
+          <input type="password" id="apiKey" placeholder="gsk_..." />
+          <small style="font-size: 0.72rem; color: var(--muted)"
+            >Get free key at console.groq.com</small
+          >
+        </div>
+
+        <!-- Tone -->
+        <div class="input-group">
+          <div class="section-label">🎨 Rewrite Tone</div>
+          <select id="toneSelect">
+            <option value="academic">Academic</option>
+            <option value="professional">Professional</option>
+            <option value="simple">Simple</option>
+          </select>
+        </div>
+
+        <!-- Citation Format -->
+        <div class="input-group">
+          <div class="section-label">📚 Citation Format</div>
+          <select id="citationFormat">
+            <option value="APA">APA</option>
+            <option value="MLA">MLA</option>
+          </select>
+        </div>
+
+        <!-- Actions -->
+        <div class="btn-row">
+          <div class="section-label">⚡ Actions</div>
+          <button class="btn btn-primary" onclick="extractText()">
+            📄 Extract Text
+          </button>
+          <button class="btn btn-secondary" onclick="summarizePaper()">
+            📊 Summarize Sections
+          </button>
+          <button class="btn btn-secondary" onclick="rewritePaper()">
+            ✍️ Rewrite (Plagiarism-Free)
+          </button>
+          <button class="btn btn-secondary" onclick="generateCitations()">
+            📚 Generate Citations
+          </button>
+        </div>
+
+        <!-- Search -->
+        <div>
+          <div class="section-label">🔍 Search in Paper</div>
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input
+              type="text"
+              id="searchInput"
+              placeholder="Search keywords..."
+              oninput="searchKeywords()"
+            />
+          </div>
+          <div id="searchCount"></div>
+        </div>
+      </div>
+      <!-- END LEFT PANEL -->
+
+      <!-- =================== RIGHT PANEL =================== -->
+      <div class="right-panel">
+        <!-- Progress -->
+        <div class="progress-box" id="progressBox">
+          <div class="progress-label" id="progressLabel">Processing…</div>
+          <div class="progress-bar-wrap">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <button class="tab active" onclick="showTab('extracted')">
+            📄 Extracted
+          </button>
+          <button class="tab" onclick="showTab('summaries')">
+            📊 Summaries
+          </button>
+          <button class="tab" onclick="showTab('rewrite')">✍️ Rewrite</button>
+          <button class="tab" onclick="showTab('citations')">
+            📚 Citations
+          </button>
+          <button class="tab" onclick="showTab('chat')">💬 Chat</button>
+        </div>
+
+        <!-- TAB: Extracted Text -->
+        <div id="tab-extracted">
+          <div class="card">
+            <div class="card-header">
+              <h3>Extracted & Cleaned Text</h3>
+              <span class="card-badge" id="wordCount">—</span>
+            </div>
+            <div class="card-body">
+              <div id="extractedDisplay" class="empty-state">
+                <div class="big-icon">📂</div>
+                <p>
+                  Upload a PDF and click <strong>"Extract Text"</strong> to
+                  begin.
+                </p>
+              </div>
+              <textarea
+                id="extractedText"
+                style="display: none; height: 420px"
+              ></textarea>
+            </div>
+            <div class="card-footer" id="extractedFooter" style="display: none">
+              <button class="btn-tiny" onclick="copyText('extractedText')">
+                📋 Copy
+              </button>
+              <button
+                class="btn-tiny"
+                onclick="downloadText('extractedText', 'extracted.txt')"
+              >
+                ⬇ Download
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: Summaries -->
+        <div id="tab-summaries" style="display: none">
+          <div class="sections-grid" id="summariesContainer">
+            <div class="empty-state">
+              <div class="big-icon">📊</div>
+              <p>
+                Extract text first, then click
+                <strong>"Summarize Sections"</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: Rewrite -->
+        <div id="tab-rewrite" style="display: none">
+          <div class="card">
+            <div class="card-header">
+              <h3>Plagiarism-Free Rewrite</h3>
+              <span class="card-badge">Paraphrase Only</span>
+            </div>
+            <div class="card-body">
+              <p
+                style="
+                  font-size: 0.78rem;
+                  color: var(--muted);
+                  margin-bottom: 14px;
+                "
+              >
+                ⚠️ This is AI paraphrasing — not a plagiarism detection
+                guarantee. Always verify with a dedicated tool.
+              </p>
+              <textarea
+                id="rewriteOutput"
+                placeholder="Rewritten text will appear here…"
+                style="height: 420px"
+              ></textarea>
+            </div>
+            <div class="card-footer">
+              <button class="btn-tiny" onclick="copyText('rewriteOutput')">
+                📋 Copy
+              </button>
+              <button
+                class="btn-tiny"
+                onclick="downloadText('rewriteOutput', 'rewrite.txt')"
+              >
+                ⬇ Download
+              </button>
+              <button
+                class="btn-tiny"
+                onclick="downloadPDF('rewriteOutput', 'rewrite')"
+              >
+                📄 Save PDF
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: Citations -->
+        <div id="tab-citations" style="display: none">
+          <div class="card">
+            <div class="card-header">
+              <h3>Smart Citations</h3>
+              <span class="card-badge" id="citBadge">APA</span>
+            </div>
+            <div class="card-body">
+              <textarea
+                id="citationsOutput"
+                placeholder="Citations will appear here…"
+                style="height: 380px"
+              ></textarea>
+            </div>
+            <div class="card-footer">
+              <button class="btn-tiny" onclick="copyText('citationsOutput')">
+                📋 Copy
+              </button>
+              <button
+                class="btn-tiny"
+                onclick="downloadText('citationsOutput', 'citations.txt')"
+              >
+                ⬇ Download
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: Chat -->
+        <div id="tab-chat" style="display: none">
+          <div class="card">
+            <div class="card-header">
+              <h3>Chat with PDF</h3>
+              <span class="card-badge">Mini-RAG</span>
+            </div>
+            <div class="card-body">
+              <div class="chat-container">
+                <div class="chat-messages" id="chatMessages">
+                  <div class="chat-msg ai">
+                    👋 Hi! Upload a PDF and ask me anything about it.
+                  </div>
+                </div>
+                <div class="chat-input-row">
+                  <input
+                    type="text"
+                    id="chatInput"
+                    placeholder="Ask a question about the paper…"
+                    onkeydown="if (event.key === 'Enter') sendChat();"
+                  />
+                  <button onclick="sendChat()">Send</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- END RIGHT PANEL -->
+    </div>
+
+    <!-- TOAST -->
+    <div class="toast" id="toast"></div>
+
+    <!-- =========================================================
+     JAVASCRIPT
+     ========================================================= -->
+    <script>
+      // ---- PDF.js worker ----
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+      // ---- State ----
+      let fullText = "";
+      let sections = {};
+      let chatHistory = [];
+
+      // ---- Groq API call ----
+      async function callGroq(messages, maxTokens = 1500) {
+        const key = document.getElementById("apiKey").value.trim();
+        if (!key) {
+          showToast("Please enter your Groq API key", "error");
+          throw new Error("No API key");
+        }
+
+        const res = await fetch(
+          "https://api.groq.com/openai/v1/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${key}`,
+            },
+            body: JSON.stringify({
+              // Purana model 'mixtral-8x7b-32768' khatam ho chuka hai
+              // Uski jagah niche wala model use karein:
+              model: "llama-3.1-8b-instant",
+              messages,
+              max_tokens: maxTokens,
+              temperature: 0.7,
+            }),
+          },
+        );
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.error?.message || `API error ${res.status}`);
+        }
+        const data = await res.json();
+        return data.choices[0].message.content;
+      }
+
+      // ---- Chunker ----
+      function chunkText(text, maxChars = 3500) {
+        const chunks = [];
+        let start = 0;
+        while (start < text.length) {
+          let end = start + maxChars;
+          // break at sentence boundary
+          if (end < text.length) {
+            const period = text.lastIndexOf(".", end);
+            if (period > start + 200) end = period + 1;
+          }
+          chunks.push(text.slice(start, end).trim());
+          start = end;
+        }
+        return chunks.filter((c) => c.length > 50);
+      }
+
+      // ---- PDF.js extraction ----
+      async function extractText() {
+        const file = document.getElementById("fileInput").files[0];
+        if (!file) {
+          showToast("Please upload a PDF first", "error");
+          return;
+        }
+
+        setProgress(true, "Loading PDF…", 10);
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const totalPages = pdf.numPages;
+          let rawText = "";
+
+          for (let i = 1; i <= totalPages; i++) {
+            setProgress(
+              true,
+              `Extracting page ${i} of ${totalPages}…`,
+              10 + (i / totalPages) * 60,
+            );
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+
+            // Sort items by y-position (top→bottom), then x (left→right) to handle columns
+            const items = content.items.slice().sort((a, b) => {
+              const dy = Math.round(b.transform[5] - a.transform[5]);
+              return dy !== 0 ? dy : a.transform[4] - b.transform[4];
+            });
+
+            let pageText = items.map((it) => it.str).join(" ");
+            rawText += pageText + "\n\n";
+          }
+
+          setProgress(true, "Cleaning text…", 75);
+          fullText = cleanText(rawText);
+
+          setProgress(true, "Detecting sections…", 88);
+          sections = detectSections(fullText);
+
+          setProgress(true, "Done!", 100);
+          displayExtracted(fullText);
+          setProgress(false);
+          showToast("Text extracted successfully ✓", "success");
+        } catch (e) {
+          setProgress(false);
+          showToast("PDF error: " + e.message, "error");
+          console.error(e);
+        }
+      }
+
+      // ---- Clean text ----
+      function cleanText(text) {
+        return text
+          .replace(/\f/g, "\n") // form feeds
+          .replace(/\r\n|\r/g, "\n")
+          .replace(/[ \t]{3,}/g, "  ") // excessive spaces
+          .replace(/\n{4,}/g, "\n\n\n") // excessive blank lines
+          .replace(/^\s*\d+\s*$/gm, "") // standalone page numbers
+          .replace(/^\s*(Page \d+|p\.\s*\d+)\s*$/gim, "") // "Page N"
+          .replace(/\b([A-Z][a-z]+ et al\.?),? \d{4}\b/g, "$1") // inline citations cleanup
+          .trim();
+      }
+
+      // ---- Section detection ----
+      function detectSections(text) {
+        const patterns = {
+          Abstract: /\b(abstract)\b/i,
+          Introduction: /\b(introduction|background)\b/i,
+          Methodology:
+            /\b(method(ology)?s?|materials?\s+and\s+methods?|approach)\b/i,
+          Results: /\b(results?|findings?|experiments?)\b/i,
+          Discussion: /\b(discussion|analysis)\b/i,
+          Conclusion: /\b(conclusion|summary|future\s+work)\b/i,
+          References: /\b(references|bibliography|works\s+cited)\b/i,
+        };
+
+        const found = {};
+        const lines = text.split("\n");
+
+        for (const [name, regex] of Object.entries(patterns)) {
+          // look for section heading lines
+          const idx = lines.findIndex((l) => regex.test(l) && l.length < 80);
+          if (idx !== -1) {
+            // grab text from this heading to the next heading (max 4000 chars)
+            let chunk = lines.slice(idx, idx + 80).join("\n");
+            found[name] = chunk.slice(0, 4000);
+          }
+        }
+
+        // Fallback: if fewer than 2 sections detected, split into chunks
+        if (Object.keys(found).length < 2) {
+          const chunks = chunkText(text, 2500);
+          chunks.forEach((c, i) => {
+            found[`Part ${i + 1}`] = c;
+          });
+        }
+
+        return found;
+      }
+
+      // ---- Summarize ----
+      async function summarizePaper() {
+        if (!fullText) {
+          showToast("Extract text first", "error");
+          return;
+        }
+
+        const keys = Object.keys(sections);
+        if (!keys.length) {
+          showToast("No sections found", "error");
+          return;
+        }
+
+        showTab("summaries");
+        const container = document.getElementById("summariesContainer");
+        container.innerHTML = "";
+
+        for (let i = 0; i < keys.length; i++) {
+          const name = keys[i];
+          const text = sections[name];
+          setProgress(
+            true,
+            `Summarizing: ${name}…`,
+            ((i + 1) / keys.length) * 100,
+          );
+
+          // Create card placeholder
+          const card = document.createElement("div");
+          card.className = "card";
+          card.innerHTML = `
+      <div class="card-header">
+        <h3>${name}</h3>
+        <span class="card-badge">Summarizing…</span>
+      </div>
+      <div class="card-body">
+        <textarea id="sum-${i}" style="height:140px" placeholder="Generating…" readonly></textarea>
+      </div>
+      <div class="card-footer">
+        <button class="btn-tiny" onclick="copyText('sum-${i}')">📋 Copy</button>
+        <button class="btn-tiny" onclick="downloadText('sum-${i}','${name}.txt')">⬇ Download</button>
+        <button class="btn-tiny" onclick="downloadPDF('sum-${i}','${name}')">📄 PDF</button>
+      </div>`;
+          container.appendChild(card);
+
+          try {
+            const summary = await callGroq(
+              [
+                {
+                  role: "system",
+                  content:
+                    "You are a research paper summarizer. Be concise and clear.",
+                },
+                {
+                  role: "user",
+                  content: `Summarize the following research paper section (${name}) clearly and concisely in 3–5 sentences:\n\n${text.slice(0, 3000)}`,
+                },
+              ],
+              600,
+            );
+
+            document.getElementById(`sum-${i}`).value = summary;
+            card.querySelector(".card-badge").textContent = name;
+          } catch (e) {
+            document.getElementById(`sum-${i}`).value = `Error: ${e.message}`;
+            card.querySelector(".card-badge").textContent = "⚠ Error";
+          }
+        }
+
+        setProgress(false);
+        showToast("Summaries complete ✓", "success");
+      }
+
+      // ---- Rewrite ----
+      async function rewritePaper() {
+        if (!fullText) {
+          showToast("Extract text first", "error");
+          return;
+        }
+
+        const tone = document.getElementById("toneSelect").value;
+        showTab("rewrite");
+        const out = document.getElementById("rewriteOutput");
+        out.value = "";
+
+        const chunks = chunkText(fullText, 2800);
+        setProgress(true, "Rewriting…", 5);
+
+        let result = "";
+        for (let i = 0; i < chunks.length; i++) {
+          setProgress(
+            true,
+            `Rewriting chunk ${i + 1} of ${chunks.length}…`,
+            ((i + 1) / chunks.length) * 100,
+          );
+          try {
+            const rewritten = await callGroq(
+              [
+                {
+                  role: "system",
+                  content: `You are an academic writing assistant. Rewrite the text in a ${tone} tone to reduce plagiarism while keeping meaning intact.`,
+                },
+                {
+                  role: "user",
+                  content: `Rewrite the following text to reduce plagiarism while keeping the meaning intact:\n\n${chunks[i]}`,
+                },
+              ],
+              1000,
+            );
+            result += rewritten + "\n\n";
+            out.value = result;
+          } catch (e) {
+            out.value += `[Error on chunk ${i + 1}: ${e.message}]\n\n`;
+          }
+        }
+
+        setProgress(false);
+        showToast("Rewrite complete ✓", "success");
+      }
+
+      // ---- Citations ----
+      async function generateCitations() {
+        if (!fullText) {
+          showToast("Extract text first", "error");
+          return;
+        }
+
+        const format = document.getElementById("citationFormat").value;
+        document.getElementById("citBadge").textContent = format;
+        showTab("citations");
+
+        setProgress(true, "Extracting references…", 30);
+
+        const refSection = sections["References"] || fullText.slice(-3000);
+
+        setProgress(true, "Formatting citations…", 60);
+
+        try {
+          const citations = await callGroq(
+            [
+              {
+                role: "system",
+                content: `You are a citation formatter. Format references in ${format} style.`,
+              },
+              {
+                role: "user",
+                content: `Extract and format all references from the following text in ${format} citation format. If no references are found, generate 3 placeholder example citations relevant to the paper topic:\n\n${refSection.slice(0, 3000)}`,
+              },
+            ],
+            1200,
+          );
+
+          document.getElementById("citationsOutput").value = citations;
+          setProgress(false);
+          showToast("Citations generated ✓", "success");
+        } catch (e) {
+          document.getElementById("citationsOutput").value =
+            `Error: ${e.message}`;
+          setProgress(false);
+          showToast("Citation error: " + e.message, "error");
+        }
+      }
+
+      // ---- Chat with PDF ----
+      async function sendChat() {
+        const input = document.getElementById("chatInput");
+        const question = input.value.trim();
+        if (!question) return;
+        if (!fullText) {
+          showToast("Extract text first", "error");
+          return;
+        }
+
+        input.value = "";
+        appendChat("user", question);
+
+        // Build mini-RAG: find most relevant chunk
+        const chunks = chunkText(fullText, 2000);
+        const lq = question.toLowerCase();
+        let best = chunks[0];
+        let bestScore = 0;
+        for (const c of chunks) {
+          const words = lq.split(/\s+/).filter((w) => w.length > 3);
+          const score = words.filter((w) => c.toLowerCase().includes(w)).length;
+          if (score > bestScore) {
+            bestScore = score;
+            best = c;
+          }
+        }
+
+        chatHistory.push({ role: "user", content: question });
+
+        try {
+          const answer = await callGroq(
+            [
+              {
+                role: "system",
+                content:
+                  "You are a research paper assistant. Answer based only on the provided paper context. Be precise and helpful.",
+              },
+              {
+                role: "user",
+                content: `Paper context:\n${best}\n\nQuestion: ${question}`,
+              },
+            ],
+            800,
+          );
+
+          chatHistory.push({ role: "assistant", content: answer });
+          appendChat("ai", answer);
+        } catch (e) {
+          appendChat("ai", `⚠️ Error: ${e.message}`);
+        }
+      }
+
+      function appendChat(role, text) {
+        const box = document.getElementById("chatMessages");
+        const div = document.createElement("div");
+        div.className = `chat-msg ${role}`;
+        div.textContent = text;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      // ---- Search & Highlight ----
+      function searchKeywords() {
+        const query = document.getElementById("searchInput").value.trim();
+        const countEl = document.getElementById("searchCount");
+
+        if (!fullText) return;
+        if (!query) {
+          countEl.textContent = "";
+          return;
+        }
+
+        const textarea = document.getElementById("extractedText");
+        const display = document.getElementById("extractedDisplay");
+
+        const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(escaped, "gi");
+        const matches = (fullText.match(regex) || []).length;
+
+        countEl.textContent = matches
+          ? `${matches} match(es) found`
+          : "No matches found";
+
+        if (textarea.style.display !== "none") {
+          const highlighted = fullText.replace(regex, (m) => `[[ ${m} ]]`);
+          textarea.value = highlighted;
+        }
+      }
+
+      // ---- Display helpers ----
+      function displayExtracted(text) {
+        const display = document.getElementById("extractedDisplay");
+        const textarea = document.getElementById("extractedText");
+        const footer = document.getElementById("extractedFooter");
+        const wc = document.getElementById("wordCount");
+
+        display.style.display = "none";
+        textarea.style.display = "block";
+        footer.style.display = "flex";
+        textarea.value = text;
+
+        const words = text.trim().split(/\s+/).length;
+        wc.textContent = `${words.toLocaleString()} words`;
+      }
+
+      // ---- Tab switcher ----
+      function showTab(name) {
+        ["extracted", "summaries", "rewrite", "citations", "chat"].forEach(
+          (t) => {
+            document.getElementById(`tab-${t}`).style.display =
+              t === name ? "block" : "none";
+          },
+        );
+        document.querySelectorAll(".tab").forEach((btn, i) => {
+          btn.classList.toggle(
+            "active",
+            ["extracted", "summaries", "rewrite", "citations", "chat"][i] ===
+              name,
+          );
+        });
+      }
+
+      // ---- Progress ----
+      function setProgress(show, label = "", pct = 0) {
+        const box = document.getElementById("progressBox");
+        const lbl = document.getElementById("progressLabel");
+        const bar = document.getElementById("progressBar");
+        box.classList.toggle("active", show);
+        lbl.textContent = label;
+        bar.style.width = pct + "%";
+      }
+
+      // ---- Utilities ----
+      function copyText(id) {
+        const el = document.getElementById(id);
+        if (!el || !el.value) {
+          showToast("Nothing to copy", "error");
+          return;
+        }
+        navigator.clipboard
+          .writeText(el.value)
+          .then(() => showToast("Copied!", "success"));
+      }
+
+      function downloadText(id, filename) {
+        const el = document.getElementById(id);
+        if (!el || !el.value) {
+          showToast("Nothing to download", "error");
+          return;
+        }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([el.value], { type: "text/plain" }),
+        );
+        a.download = filename;
+        a.click();
+      }
+
+      function downloadPDF(id, title) {
+        const el = document.getElementById(id);
+        if (!el || !el.value) {
+          showToast("Nothing to export", "error");
+          return;
+        }
+        const html = `<html><head><title>${title}</title>
+  <style>body{font-family:Georgia,serif;max-width:800px;margin:auto;padding:40px;line-height:1.7;font-size:14px}</style>
+  </head><body><h2>${title}</h2><p>${el.value.replace(/\n/g, "</p><p>")}</p></body></html>`;
+        const win = window.open("", "_blank");
+        win.document.write(html);
+        win.document.close();
+        win.print();
+      }
+
+      function showToast(msg, type = "success") {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.className = `toast ${type} show`;
+        setTimeout(() => t.classList.remove("show"), 3000);
+      }
+
+      function toggleTheme() {
+        document.body.classList.toggle("light");
+        const btn = document.querySelector(".dark-toggle");
+        btn.textContent = document.body.classList.contains("light")
+          ? "🌙 Dark Mode"
+          : "☀ Light Mode";
+      }
+
+      // ---- Drag & Drop ----
+      const dropZone = document.getElementById("dropZone");
+      const fileInput = document.getElementById("fileInput");
+
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("drag-over");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("drag-over"),
+      );
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("drag-over");
+        const file = e.dataTransfer.files[0];
+        if (file && file.type === "application/pdf") {
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          fileInput.files = dt.files;
+          document.getElementById("fileName").textContent = "📎 " + file.name;
+        } else {
+          showToast("Only PDF files accepted", "error");
+        }
+      });
+
+      fileInput.addEventListener("change", () => {
+        const f = fileInput.files[0];
+        if (f) document.getElementById("fileName").textContent = "📎 " + f.name;
+      });
+    </script>
+  </body>
+</html>
